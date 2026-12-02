@@ -1,6 +1,6 @@
 {
   "name": "dsh-balance-chip",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Live account balance and peak/off-peak billing window rows in the DSH sidebar footer",
   "author": {
     "name": "Ivan Chen, HugePaint",
@@ -60,7 +60,10 @@
       ]
     }
   },
+  "engines": {
+    "dsh": ">=0.2.0"
+  },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4"
+    "@deepseek-ai/cordis": ">=4.0.4 <5.0.0"
   }
 }

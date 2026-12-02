@@ -18,7 +18,7 @@
 | Network | None. Balance and sign-in state reuse the app's own `account` Remote |
 | Credentials | Reads and writes none (no tokens, API keys, cookies) |
 | Requires | Python 3 (`python3` or `python`); Node.js only for the optional offline tests |
-| Compatibility | DSH 0.2.x (`@deepseek-ai/cordis` 4.0.4). Needs the `sidebar.footer.action` slot and the `remote.account`, `slots`, `locale` services |
+| Compatibility | DSH 0.2.x — verified on `0.2.2-rc.5` (`@deepseek-ai/cordis` 4.1.0) and still supported on `0.2.0-rc.2` (4.0.4); `engines.dsh: ">=0.2.0"`. Needs the `sidebar.footer.action` slot and the `remote.account`, `slots`, `locale` services |
 
 **Check with the human first**: "I'm going to install this plugin into your DSH profile — it adds four files and appends one enablement entry to `cordis.patch.yml`, and DSH needs a reload to pick it up. Go ahead?" Continue only after a yes.
 
@@ -142,7 +142,7 @@ Report template:
 
 ## 6. Static security summary (verify it yourself, do not just trust this text)
 
-The payload is four files, 863 lines total (`lib/client.js` 784, `lib/index.js` 32, the rest is manifest and patch), fully readable, no minification, no base64 blobs. Spot-check:
+The payload is four files, 903 lines total (`lib/client.js` 811, `lib/index.js` 18, the rest is manifest and patch), fully readable, no minification, no base64 blobs. Spot-check:
 
 ```bash
 grep -n "fetch(\|XMLHttpRequest\|WebSocket\|sendBeacon\|child_process\|spawn(\|exec(\|eval(\|new Function\|process\.env\|document\.cookie\|localStorage\|keytar" lib/*.js

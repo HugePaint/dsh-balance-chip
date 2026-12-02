@@ -18,7 +18,7 @@
 | 网络 | 不访问网络；余额与登录态复用应用自带的 account Remote |
 | 凭据 | 不读取、不写入任何 token / API key / cookie |
 | 依赖 | Python 3（`python3` 或 `python`）；有 Node.js 才能跑离线校验（可不跑） |
-| 兼容 | DSH 0.2.x（`@deepseek-ai/cordis` 4.0.4）。依赖 `sidebar.footer.action` 插槽与 `remote.account`、`slots`、`locale` 服务 |
+| 兼容 | DSH 0.2.x —— 已在 `0.2.2-rc.5`（`@deepseek-ai/cordis` 4.1.0）验证，仍支持 `0.2.0-rc.2`（4.0.4）；`engines.dsh: ">=0.2.0"`。依赖 `sidebar.footer.action` 插槽与 `remote.account`、`slots`、`locale` 服务 |
 
 **先跟人类确认一句**：「我要把这个插件装进你的 DSH profile，会新增 4 个文件并往 cordis.patch.yml 追加一条启用项，需要重启应用才生效。可以继续吗？」——得到肯定再往下。
 
@@ -145,7 +145,7 @@ grep -c 'id: balance-chip' "$P/cordis.patch.yml"       # 期望 1
 
 ## 6. 静态安全结论（供你自行复核，别只信这段文字）
 
-载荷只有 4 个文件、共 863 行（`lib/client.js` 784 行、`lib/index.js` 32 行，其余是清单与 patch），全部可读、无压缩混淆、无 base64 载荷。抽查命令：
+载荷只有 4 个文件、共 903 行（`lib/client.js` 811 行、`lib/index.js` 18 行，其余是清单与 patch），全部可读、无压缩混淆、无 base64 载荷。抽查命令：
 
 ```bash
 grep -n "fetch(\|XMLHttpRequest\|WebSocket\|sendBeacon\|child_process\|spawn(\|exec(\|eval(\|new Function\|process\.env\|document\.cookie\|localStorage\|keytar" lib/*.js

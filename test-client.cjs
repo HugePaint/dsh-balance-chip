@@ -215,39 +215,110 @@ async function setup(getBalance, options) {
     noService.second !== null && /threw/.test(String(noService.second.props.title)),
     noService.second && noService.second.props.title);
 
-  console.log("点击跳转用量：");
+  console.log("余额载荷失败：");
+  const failedPayload = await setup(() => ({ ok: true, value: { status: "failed" } }));
+  check("载荷 status=failed 时按读取失败展示（不是「没有钱包」）",
+    failedPayload.second !== null && /balance-failed/.test(String(failedPayload.second.props.title)),
+    failedPayload.second && failedPayload.second.props.title);
+
+  console.log("账号状态流（帧形状）：");
+  // 0.2.1 起 watch 产出 { type, state }；更早的版本直接产出状态本身。两种都必须识别。
+  /**
+   * 用一个固定帧驱动余额行到「挂载 + 收到一帧」。
+   * @param frame - 状态流帧。
+   * @returns 重渲染后的元素。
+   */
+  async function chipWithFrame(frame) {
+    const ctx = {
+      effect: (fn) => (typeof fn === "function" ? fn() : undefined),
+      locale: { getSnapshot: () => ({ active: "zh" }) },
+      remote: {
+        account: { getBalance: async () => ({ ok: true, value: BALANCE }) },
+        $stream: () => ({
+          async *[Symbol.asyncIterator]() {
+            yield frame;
+            await new Promise(() => {}); // 挂起，保持流开
+          },
+          dispose() {},
+        }),
+      },
+      slots: { inject: (_n, cb) => cb(), register: (d, c) => { registered.push({ desc: d, component: c }); return () => {}; } },
+    };
+    cursor = 0; cells = []; effects = []; registered.length = 0;
+    mod.apply(ctx);
+    const Chip = findRow("balance").component;
+    render(Chip);
+    for (const ef of effects) ef();
+    await tick(); await tick();
+    return render(Chip);
+  }
+
+  const legacyChip = await chipWithFrame({
+    value: { status: "credential-stored", links: { usageUrl: "https://platform.example/legacy" } },
+    accept() {},
+  });
+  check("旧版裸状态帧识别为已登录", legacyChip !== null && !/未登录/.test(String(legacyChip.props.title)),
+    legacyChip && legacyChip.props.title);
   openedWindow = null;
-  const usageCtx = {
+  legacyChip.props.onClick();
+  check("旧版帧带出用量地址", openedWindow !== null && openedWindow.url === "https://platform.example/legacy",
+    openedWindow && openedWindow.url);
+
+  const currentChip = await chipWithFrame({
+    value: { type: "snapshot", state: { status: "credential-stored", links: { usageUrl: "https://platform.example/current" } } },
+    accept() {},
+  });
+  check("当前 { type, state } 帧识别为已登录", currentChip !== null && !/未登录/.test(String(currentChip.props.title)),
+    currentChip && currentChip.props.title);
+  check("渲染为 button", currentChip !== null && currentChip.type === "button", String(currentChip && currentChip.type));
+  check("提示改为查看用量", /查看用量/.test(String(currentChip.props.title)), currentChip && currentChip.props.title);
+  openedWindow = null;
+  currentChip.props.onClick();
+  check("当前帧带出用量地址", openedWindow !== null && openedWindow.url === "https://platform.example/current",
+    openedWindow && openedWindow.url);
+  check("新标签页打开", openedWindow !== null && openedWindow.target === "_blank"
+    && openedWindow.features === "noopener,noreferrer", openedWindow && openedWindow.features);
+
+  const signedOutChip = await chipWithFrame({
+    value: { type: "credentials-changed", state: { status: "signed-out", links: { usageUrl: "https://platform.example/x" } } },
+    accept() {},
+  });
+  check("credentials-changed + signed-out → 显示未登录",
+    signedOutChip !== null && /未登录/.test(String(signedOutChip.props.title)),
+    signedOutChip && signedOutChip.props.title);
+
+  console.log("Remote 访问控制：");
+  let gatedAction = null;
+  let streamOpened = false;
+  const gatedCtx = {
     effect: (fn) => (typeof fn === "function" ? fn() : undefined),
     locale: { getSnapshot: () => ({ active: "zh" }) },
+    get: (name) => name === "remoteAccess"
+      ? {
+        whenAccess: (action, callback) => {
+          gatedAction = action;
+          return callback();
+        },
+      }
+      : undefined,
     remote: {
       account: { getBalance: async () => ({ ok: true, value: BALANCE }) },
-      $stream: () => ({
-        async *[Symbol.asyncIterator]() {
-          yield { value: { status: "credential-stored", links: { usageUrl: "https://platform.example/usage" } }, accept() {} };
-          await new Promise(() => {}); // 挂起，保持流开
-        },
-        dispose() {},
-      }),
+      $stream: () => {
+        streamOpened = true;
+        return {
+          async *[Symbol.asyncIterator]() { await new Promise(() => {}); },
+          dispose() {},
+        };
+      },
     },
     slots: { inject: (_n, cb) => cb(), register: (d, c) => { registered.push({ desc: d, component: c }); return () => {}; } },
   };
   cursor = 0; cells = []; effects = []; registered.length = 0;
-  mod.apply(usageCtx);
-  const UsageChip = findRow("balance").component;
-  render(UsageChip);
+  mod.apply(gatedCtx);
+  render(findRow("balance").component);
   for (const ef of effects) ef();
-  await tick(); await tick();
-  const usageEl = render(UsageChip);
-  check("渲染为 button", usageEl !== null && usageEl.type === "button", String(usageEl && usageEl.type));
-  if (usageEl !== null) {
-    usageEl.props.onClick();
-    check("点击打开用量地址", openedWindow !== null && openedWindow.url === "https://platform.example/usage",
-      openedWindow && openedWindow.url);
-    check("新标签页打开", openedWindow !== null && openedWindow.target === "_blank",
-      openedWindow && openedWindow.target);
-    check("提示改为查看用量", /查看用量/.test(String(usageEl.props.title)), usageEl.props.title);
-  }
+  check("经由 remoteAccess.whenAccess 安装", gatedAction === "account/watch", gatedAction);
+  check("访问被允许时确实开流", streamOpened === true);
 
   console.log(failures.length === 0 ? "\n全部通过" : `\n${failures.length} 项失败`);
   process.exit(failures.length === 0 ? 0 : 1);

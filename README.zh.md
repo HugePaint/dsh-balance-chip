@@ -140,7 +140,12 @@ python3 install.py --purge          # 连包目录一起删
 
 ## 兼容性
 
-针对 DSH `0.2.0-rc.2` + `@deepseek-ai/cordis` `4.0.4`（本机桌面版实际版本）开发。包本身不声明任何 `@deepseek-ai/dsh*` peer 依赖，所以不会被 DSH 的兼容性闸门拦住；运行时需要的是 `sidebar.footer.action` 插槽与 `slots` / `locale` / `remote.account` 三个服务。
+已在 DSH `0.2.2-rc.5` + `@deepseek-ai/cordis` `4.1.0` 上验证，同时仍支持 `0.2.0-rc.2` / `4.0.4`。
+
+- `engines.dsh` 声明 `>=0.2.0`：更老的运行时会直接拒绝安装，而不是挂上一个半残的插件。Cordis peer 范围（`>=4.0.4 <5.0.0`）是给 pnpm 看的，不参与 DSH 的兼容性闸门。
+- 运行时需要：`sidebar.footer.action` 插槽、`slots` / `locale` / `remote.account` 三个服务，以及 0.2.2 起的 `remoteAccess` 访问控制 —— 插件用 `ctx.get("remoteAccess")` 取它，没有就跳过。
+- 账号状态流在 0.2.1 变了形状：`watch()` 现在产出 `{ type, state }`（`snapshot` / `credentials-changed`），不再是裸状态。插件两种形状都认，所以一份构建同时覆盖 0.2.0–0.2.2。
+- 余额载荷区分「调用成功」与「数据失败」：`200` + `{ status: "failed" }` 按读取失败展示，不会显示成「没有钱包」。
 
 ## 开发与测试
 
@@ -156,6 +161,7 @@ TZ=Pacific/Kiritimati node test-peak.cjs .   # 换时区应得到同一份结论
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| 1.2.1 | 2026-12-02 | 适配 DSH 0.2.2-rc.5：`watch()` 的 `{ type, state }` 帧、`remoteAccess` 访问控制、`status: "failed"` 余额载荷、`engines.dsh`、Cordis `>=4.0.4 <5.0.0` |
 | 1.2.0 | 2026-10-20 | 改成标准 DSH npm 插件：去掉 `private`、去掉宿主探针，支持从插件面板安装（目录 / tarball / 包名） |
 | 1.1.1 | 2026-10-15 | 悬停改为按行组织；`aria-label` 独立为单行 |
 | 1.1.0 | 2026-10-14 | 新增峰谷时段行（时段、结束时刻、节假日表、config） |

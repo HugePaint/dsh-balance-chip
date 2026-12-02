@@ -114,7 +114,12 @@ Every field of an entry's `config` is optional; an invalid value falls back to t
 
 ## Compatibility
 
-Developed against DSH `0.2.0-rc.2` with `@deepseek-ai/cordis` `4.0.4` — the versions that ship with the desktop build it was tested on. The package declares no `@deepseek-ai/dsh*` peer dependency, so DSH's compatibility gate does not block it; what it needs at runtime is the `sidebar.footer.action` slot and the `slots` / `locale` / `remote.account` services.
+Verified against DSH `0.2.2-rc.5` with `@deepseek-ai/cordis` `4.1.0`, and still supported on `0.2.0-rc.2` / `4.0.4`.
+
+- `engines.dsh` declares `>=0.2.0`, so an older runtime refuses the package instead of mounting something half-working. The Cordis peer range (`>=4.0.4 <5.0.0`) is declared for pnpm; it is not part of DSH's compatibility gate.
+- Runtime needs: the `sidebar.footer.action` slot, the `slots` / `locale` / `remote.account` services, and — from 0.2.2 — the `remoteAccess` gate, which the plugin uses through `ctx.get("remoteAccess")` when present and skips otherwise.
+- The account state stream changed in 0.2.1: `watch()` now yields `{ type, state }` (`snapshot` / `credentials-changed`) instead of the bare state. The plugin accepts both shapes, so one build covers 0.2.0 through 0.2.2.
+- The balance payload distinguishes transport success from data failure: a `200` with `{ status: "failed" }` is shown as a read failure, not as an empty wallet.
 
 ## Development
 
@@ -130,6 +135,7 @@ Both suites are offline: a minimal React-hooks runtime, a fake `ctx`, and a fake
 
 | Version | Date | Notes |
 |---|---|---|
+| 1.2.1 | 2026-12-02 | Adapted to DSH 0.2.2-rc.5: `watch()` `{ type, state }` frames, `remoteAccess` gating, `status: "failed"` balance payloads, `engines.dsh`, Cordis `>=4.0.4 <5.0.0` |
 | 1.2.0 | 2026-10-20 | Packaged as a standard DSH npm plugin: `private` removed, host probe removed, installable from the plugin panel (directory / tarball / package name) |
 | 1.1.1 | 2026-10-15 | Hover tooltips split into short lines; `aria-label` now a separate single line |
 | 1.1.0 | 2026-10-14 | Added the billing-window row (peak / off-peak, end time, holiday table, config) |
