@@ -13,14 +13,14 @@
 | | |
 |---|---|
 | What it does | Adds two rows to the bottom-left sidebar, above the account row: account balance, and the current billing window (peak / off-peak) with the time it ends |
-| What it writes | `$DSH_HOME/profiles/<profile>/node_modules/dsh-balance-chip/` (four new files)<br>`$DSH_HOME/profiles/<profile>/cordis.patch.yml` (one `insert` entry appended) |
-| What it does not touch | The profile's `package.json`, `dsh.profile.bundles`, other plugins' entries, the DSH installation |
-| Network | None. Balance and sign-in state reuse the app's own `account` Remote |
+| What it writes | **Plugin panel (preferred):** the profile's `package.json` — one `dependencies` entry and one `dsh.profile.bundles` entry — then pnpm links this directory (or unpacks the tarball) into `node_modules/`.<br>**Script (fallback):** copies four files into `node_modules/dsh-balance-chip/` and appends one `insert` entry to `cordis.patch.yml` |
+| What it does not touch | Other plugins' entries, the DSH installation, and — on the panel path — `cordis.patch.yml` at all |
+| Network | None for the panel path with a local directory or tarball. Balance and sign-in state reuse the app's own `account` Remote |
 | Credentials | Reads and writes none (no tokens, API keys, cookies) |
-| Requires | Python 3 (`python3` or `python`); Node.js only for the optional offline tests |
+| Requires | Plugin panel path: nothing extra. Script path: Python 3 (`python3` or `python`). Node.js only for the optional offline tests |
 | Compatibility | DSH 0.2.x — verified on `0.2.2-rc.5` (`@deepseek-ai/cordis` 4.1.0) and still supported on `0.2.0-rc.2` (4.0.4); `engines.dsh: ">=0.2.0"`. Needs the `sidebar.footer.action` slot and the `remote.account`, `slots`, `locale` services |
 
-**Check with the human first**: "I'm going to install this plugin into your DSH profile — it adds four files and appends one enablement entry to `cordis.patch.yml`, and DSH needs a reload to pick it up. Go ahead?" Continue only after a yes.
+**Check with the human first**: "I'm going to install this plugin into your DSH profile — through the plugin panel that records one dependency and one bundle entry, through the script it adds four files and one enablement entry in `cordis.patch.yml`; either way DSH needs a reload. Go ahead?" Continue only after a yes.
 
 ---
 
@@ -57,16 +57,26 @@ Inside the unzipped `dsh-balance-chip/` directory:
 ```bash
 node test-client.cjs .    # balance row: expect the last line to read 全部通过 (all passed)
 node test-peak.cjs .      # billing row: same
-shasum -a 256 -c SHA256SUMS     # macOS/Linux; on Windows compare Get-FileHash per line
+shasum -a 256 -c SHA256SUMS     # only when the zip shipped SHA256SUMS; macOS/Linux
 ```
 
-- Two `全部通过` lines plus all hashes `OK` → the content is intact, continue.
-- No Node.js → skip the tests, compare hashes only; see §6 for the static summary.
+- Two `全部通过` lines (and all hashes `OK` when `SHA256SUMS` exists) → the content is intact, continue.
+- No Node.js → skip the tests, compare hashes only if present; see §6 for the static summary.
 - Any FAIL or hash mismatch → **stop**, do not install, send the output back to the human.
 
 ---
 
 ## 3. Install
+
+### Preferred: the plugin panel
+
+This package is an ordinary DSH npm plugin. Ask the human to open **Plugins → Add plugin → Install third-party plugin** and enter the **absolute path** of this directory (or of a packed `.tgz`). DSH records it in the profile's `package.json` (`dependencies` + `dsh.profile.bundles`), links or unpacks it, and enables it — the package's own `cordis.patch.yml` inserts the `balance-chip` row, so no profile file needs hand editing.
+
+Without the panel, `plugin_manager` (the agent tool with the same name) performs the same operation: `install_bundle` with the directory path as the target, then confirm `enabled: true`.
+
+### Fallback: the script
+
+Use this only when the plugin panel is unavailable. It copies the package into `node_modules` and edits the profile patch without declaring the package as a dependency, so a later panel install runs pnpm, prunes it as extraneous, and the plugin disappears.
 
 ```bash
 cd dsh-balance-chip
@@ -120,6 +130,12 @@ Files and configuration:
 
 ```bash
 P="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
+
+# Plugin panel path: two records in the profile manifest, and a live row in the Loader
+grep -c 'dsh-balance-chip' "$P/package.json"          # expect 2: dependencies + dsh.profile.bundles
+# (list_bundles / the Plugins page should show it enabled, with row balance-chip)
+
+# Script path instead
 ls "$P/node_modules/dsh-balance-chip"                  # expect four entries: package.json lib cordis.patch.yml
 grep -c 'id: balance-chip' "$P/cordis.patch.yml"       # expect 1
 ```
@@ -175,13 +191,17 @@ Expected: **no matches** in `lib/client.js` or `lib/index.js` (the only file wri
 
 ## 8. Rollback
 
+Plugin panel path: remove the plugin on the Plugins page (or `plugin_manager` `remove_bundle` with target `dsh-balance-chip`). That drops the `dependencies` and `dsh.profile.bundles` records and unloads the row.
+
+Script path:
+
 ```bash
 cd dsh-balance-chip
 python3 install.py --uninstall    # remove the entry, keep the package directory
 python3 install.py --purge        # also delete the package directory
 ```
 
-Manual equivalent: delete the block starting with `# 账户余额徽标` from `cordis.patch.yml`, delete `<profile>/node_modules/dsh-balance-chip/`, then restart DSH.
+Manual equivalent for the script path: delete the block starting with `# 账户余额徽标` from `cordis.patch.yml`, delete `<profile>/node_modules/dsh-balance-chip/`, then restart DSH.
 
 ---
 

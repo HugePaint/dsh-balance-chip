@@ -13,14 +13,14 @@
 | | |
 |---|---|
 | 它做什么 | 在侧边栏左下角、账号行上方加两行：`余额 ¥xx.xx`、`空闲/高峰 + 几点结束` |
-| 会写哪里 | `$DSH_HOME/profiles/<profile>/node_modules/dsh-balance-chip/`（新增 4 个文件）<br>`$DSH_HOME/profiles/<profile>/cordis.patch.yml`（末尾追加 1 个 `insert` 条目） |
-| 不会动什么 | profile 的 `package.json`、`dsh.profile.bundles`、其它插件的条目、DSH 安装目录 |
-| 网络 | 不访问网络；余额与登录态复用应用自带的 account Remote |
+| 会写哪里 | **插件面板（首选）**：profile 的 `package.json` —— 一条 `dependencies` 与一条 `dsh.profile.bundles` —— 然后 pnpm 把本目录链接（或解包 tarball）进 `node_modules/`。<br>**脚本（备用）**：把 4 个文件复制进 `node_modules/dsh-balance-chip/`，并在 `cordis.patch.yml` 末尾追加 1 个 `insert` 条目 |
+| 不会动什么 | 其它插件的条目、DSH 安装目录；走面板时完全不碰 `cordis.patch.yml` |
+| 网络 | 面板路径用本地目录或 tarball 时不联网；余额与登录态复用应用自带的 account Remote |
 | 凭据 | 不读取、不写入任何 token / API key / cookie |
-| 依赖 | Python 3（`python3` 或 `python`）；有 Node.js 才能跑离线校验（可不跑） |
+| 需要 | 面板路径：什么都不用装。脚本路径：Python 3（`python3` 或 `python`）。Node.js 仅用于可选的离线测试 |
 | 兼容 | DSH 0.2.x —— 已在 `0.2.2-rc.5`（`@deepseek-ai/cordis` 4.1.0）验证，仍支持 `0.2.0-rc.2`（4.0.4）；`engines.dsh: ">=0.2.0"`。依赖 `sidebar.footer.action` 插槽与 `remote.account`、`slots`、`locale` 服务 |
 
-**先跟人类确认一句**：「我要把这个插件装进你的 DSH profile，会新增 4 个文件并往 cordis.patch.yml 追加一条启用项，需要重启应用才生效。可以继续吗？」——得到肯定再往下。
+**先跟人类确认一句**：「我要把这个插件装进你的 DSH profile —— 走插件面板会记一条依赖 + 一条 bundle 记录，走脚本会新增 4 个文件并往 `cordis.patch.yml` 追加一条启用项；都要重载应用才生效。可以继续吗？」——得到肯定再往下。
 
 ---
 
@@ -57,16 +57,26 @@ python3 install.py --list        # 只列检测结果，不改任何东西
 ```bash
 node test-client.cjs .    # 余额行：期望最后一行「全部通过」
 node test-peak.cjs .      # 峰谷行：期望最后一行「全部通过」
-shasum -a 256 -c SHA256SUMS    # macOS/Linux；Windows 用 Get-FileHash 逐条比对
+shasum -a 256 -c SHA256SUMS    # 仅当 zip 里带了 SHA256SUMS；macOS/Linux
 ```
 
-- 两条 `全部通过` + 哈希全 `OK` → 内容完整未被篡改，继续。
-- 没有 Node.js → 跳过测试，只做 `SHA256SUMS` 比对；静态结论见 §6。
+- 两条 `全部通过`（以及有 `SHA256SUMS` 时哈希全 `OK`）→ 内容完整未被篡改，继续。
+- 没有 Node.js → 跳过测试，有 `SHA256SUMS` 就只做哈希比对；静态结论见 §6。
 - 任何 FAIL 或哈希不符 → **停止**，不要安装，把输出发给人类。
 
 ---
 
 ## 3. 安装
+
+### 首选：插件面板
+
+这个包是标准 DSH npm 插件。请人类打开 **插件 → 添加插件 → 安装第三方插件**，填入本目录（或打包好的 `.tgz`）的**绝对路径**。DSH 会把它记进该 profile 的 `package.json`（`dependencies` + `dsh.profile.bundles`），链接或解包进 `node_modules/` 并自动启用；`balance-chip` 行由本包自己的 `cordis.patch.yml` 插入，不需要手改任何 profile 文件。
+
+拿不到面板时，`plugin_manager` 工具（同名）做同样的操作：`install_bundle`，target 填目录路径，然后确认 `enabled: true`。
+
+### 备用：脚本
+
+只在插件面板不可用时使用。它把包复制进 `node_modules` 并改 profile 的 patch，但**不把包声明为 profile 依赖** —— 之后从面板装任何插件时，pnpm 会把它当多余依赖清掉，插件随之消失。
 
 ```bash
 cd dsh-balance-chip
@@ -121,6 +131,12 @@ DSH_HOME = /Users/<you>/.dsh
 
 ```bash
 P="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
+
+# 插件面板路径：profile 清单里两条记录，Loader 里有活的行
+grep -c 'dsh-balance-chip' "$P/package.json"          # 期望 2：dependencies + dsh.profile.bundles
+# （list_bundles / 插件页应显示已启用，且带 balance-chip 行）
+
+# 脚本路径
 ls "$P/node_modules/dsh-balance-chip"                  # 期望 4 项：package.json lib cordis.patch.yml
 grep -c 'id: balance-chip' "$P/cordis.patch.yml"       # 期望 1
 ```
@@ -181,13 +197,17 @@ grep -n "fetch(\|XMLHttpRequest\|WebSocket\|sendBeacon\|child_process\|spawn(\|e
 
 ## 8. 回滚
 
+插件面板路径：在插件页移除该插件（或用 `plugin_manager` 的 `remove_bundle`，target 填 `dsh-balance-chip`）。会同时去掉 `dependencies` 与 `dsh.profile.bundles` 两条记录并卸载该行。
+
+脚本路径：
+
 ```bash
 cd dsh-balance-chip
 python3 install.py --uninstall    # 只摘掉启用条目，保留包目录
 python3 install.py --purge        # 连包目录一起删
 ```
 
-手工等价做法：删掉 `cordis.patch.yml` 里以 `# 账户余额徽标` 开头的那段（含其后的 `- insert:` 块），再删 `<profile>/node_modules/dsh-balance-chip/`；然后重启应用。
+脚本路径的手工等价做法：删掉 `cordis.patch.yml` 里以 `# 账户余额徽标` 开头的那段（含其后的 `- insert:` 块），再删 `<profile>/node_modules/dsh-balance-chip/`；然后重启应用。
 
 ---
 
